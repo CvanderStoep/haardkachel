@@ -244,12 +244,14 @@ dialog.set h3{margin-top:18px}
 
 <script>
 {
-const W_M=48,H_M=22,NX=240,NY=110,N=NX*NY,CS=W_M/NX,ITER=28,HX=16,HW=10;
+const W_M=48,H_M=22,NX=240,NY=110,N=NX*NY,CS=W_M/NX,ITER=10,OMEGA=1.7,HX=16,HW=10;
 let u=new Float32Array(N),v=new Float32Array(N),u2=new Float32Array(N),v2=new Float32Array(N),
     d=new Float32Array(N),d2=new Float32Array(N),T=new Float32Array(N),T2=new Float32Array(N);
-const p=new Float32Array(N),dv=new Float32Array(N),cu=new Float32Array(N),solid=new Uint8Array(N),por=new Float32Array(N).fill(1);
+const p=new Float32Array(N),dv=new Float32Array(N),invN=new Float32Array(N),cu=new Float32Array(N),solid=new Uint8Array(N),por=new Float32Array(N).fill(1);
 const JI=Math.round(11/CS);
-let src=[],G={},sensors=[],running=true,showFlow=true;
+let src=[],G={},sensors=[],running=true,showFlow=true,RED=new Int32Array(0),BLACK=new Int32Array(0);
+/* step size in units of the base step (1/240 s): 1 on fast devices, up to HMAX on slow ones, so the simulation always runs at real speed */
+let H=1;const HMAX=3;
 const DEF={wdir:270,gar:157.5,wind:6,inv:false,hh:9.3,td:3,th:6.4,cl:5.6,ch:0.9,fuel:'haard',vent:'opbouw',vdx:2,vh:8.4,q:150,live:true,nb:'none',nbd:8,nbh:9,tree:false};
 const S=Object.assign({},DEF);
 try{Object.assign(S,JSON.parse(localStorage.getItem('rook-sim8')||'{}'))}catch(err){}
@@ -296,6 +298,12 @@ function buildMask(){
     if(G.tree&&Math.hypot(x-G.tree.x,y-G.tree.y)<G.tree.r)por[k]=.86;
     if(s){u[k]=v[k]=d[k]=T[k]=0}
   }
+  /* pressure solver: fluid cells split like a chessboard (red-black), with 1 / number of fluid neighbours */
+  const rb=[[],[]];
+  for(let j=1;j<NY-1;j++)for(let i=1;i<NX-1;i++){const k=I(i,j);if(solid[k])continue;
+    const nf=(solid[k-1]?0:1)+(solid[k+1]?0:1)+(solid[k-NX]?0:1)+(solid[k+NX]?0:1);
+    invN[k]=nf?1/nf:0;if(nf)rb[(i+j)&1].push(k)}
+  RED=Int32Array.from(rb[0]);BLACK=Int32Array.from(rb[1]);
   src=srcCells(G.chx,.3,G.chTop);
   const hh=S.hh,rt=G.rearTop,sl=G.setL;
   let vc=[],vd={};
@@ -321,7 +329,7 @@ function samp(f,x,y){
   const i=x|0,j=y|0,fx=x-i,fy=y-j,k=i+j*NX;
   return (f[k]*(1-fx)+f[k+1]*fx)*(1-fy)+(f[k+NX]*(1-fx)+f[k+NX+1]*fx)*fy;
 }
-function adv(dst,f){for(let j=1;j<NY-1;j++)for(let i=1;i<NX-1;i++){const k=i+j*NX;dst[k]=solid[k]?0:samp(f,i-u[k],j-v[k])}}
+function adv(dst,f,h){for(let j=1;j<NY-1;j++)for(let i=1;i<NX-1;i++){const k=i+j*NX;dst[k]=solid[k]?0:samp(f,i-u[k]*h,j-v[k]*h)}}
 function bounds(){
   for(let j=0;j<NY;j++){const k=j*NX,r=k+NX-1;u[k]=prof(j);v[k]=0;u[r]=Math.max(u[r-1],0);v[r]=v[r-1]}
   for(let i=0;i<NX;i++){const k=i+(NY-1)*NX;u[k]=u[k-NX];v[k]=Math.max(v[k-NX],0)}
@@ -330,9 +338,9 @@ function sbounds(f){
   for(let j=0;j<NY;j++){const k=j*NX,r=k+NX-1;f[k]=0;f[r]=f[r-1]}
   for(let i=0;i<NX;i++){const k=i+(NY-1)*NX;f[k]=f[k-NX]}
 }
-function vort(){
+function vort(h){
   for(let j=1;j<NY-1;j++)for(let i=1;i<NX-1;i++){const k=i+j*NX;cu[k]=.5*((v[k+1]-v[k-1])-(u[k+NX]-u[k-NX]))}
-  const eps=.05;
+  const eps=.05*h;
   for(let j=2;j<NY-2;j++)for(let i=2;i<NX-2;i++){const k=i+j*NX;if(solid[k])continue;
     const gx=.5*(Math.abs(cu[k+1])-Math.abs(cu[k-1])),gy=.5*(Math.abs(cu[k+NX])-Math.abs(cu[k-NX])),l=Math.hypot(gx,gy)+1e-6,c=cu[k];
     u[k]+=eps*(gy/l)*c;v[k]-=eps*(gx/l)*c}
@@ -341,9 +349,12 @@ function project(){
   for(let j=1;j<NY-1;j++)for(let i=1;i<NX-1;i++){const k=i+j*NX;dv[k]=solid[k]?0:-.5*(u[k+1]-u[k-1]+v[k+NX]-v[k-NX])}
   /* intake as air sink, calibrated so the inflow speed 0.5 m from the grille matches a real wall-mounted intake: v = Q/(2*pi*r^2) */
   if(G.sink&&G.sink.length&&S.q>0){const sk=S.q*6.95e-5/G.sink.length;for(const k of G.sink)dv[k]-=sk}
+  /* red-black SOR: same answer as Gauss-Seidel, but in about a third of the sweeps */
   for(let it=0;it<ITER;it++){
-    for(let j=1;j<NY-1;j++)for(let i=1;i<NX-1;i++){const k=i+j*NX;if(solid[k])continue;const pk=p[k];
-      p[k]=((solid[k-1]?pk:p[k-1])+(solid[k+1]?pk:p[k+1])+(solid[k-NX]?pk:p[k-NX])+(solid[k+NX]?pk:p[k+NX])+dv[k])*.25}
+    for(let c=0;c<2;c++){const L=c?BLACK:RED;
+      for(let q=0;q<L.length;q++){const k=L[q];
+        const pn=((solid[k-1]?0:p[k-1])+(solid[k+1]?0:p[k+1])+(solid[k-NX]?0:p[k-NX])+(solid[k+NX]?0:p[k+NX])+dv[k])*invN[k];
+        p[k]+=OMEGA*(pn-p[k])}}
     for(let j=0;j<NY;j++){p[j*NX]=p[j*NX+1];p[j*NX+NX-1]=0}
     for(let i=0;i<NX;i++)p[i+(NY-1)*NX]=0;
   }
@@ -351,20 +362,21 @@ function project(){
     u[k]-=.5*((solid[k+1]?pk:p[k+1])-(solid[k-1]?pk:p[k-1]));
     v[k]-=.5*((solid[k+NX]?pk:p[k+NX])-(solid[k-NX]?pk:p[k-NX]))}
 }
-function step(){
-  const f=FUEL[S.fuel]||FUEL.haard,U=S.wind*Math.abs(DIR.comp)*.05;
-  for(let k=0;k<N;k++){if(solid[k])continue;v[k]+=.0035*T[k];if(por[k]<1){u[k]*=por[k];v[k]*=por[k]}}
-  if(S.inv)for(let k=JI*NX;k<N;k++)v[k]*=.94;
-  vort();
+function step(h){
+  const f=FUEL[S.fuel]||FUEL.haard,U=S.wind*Math.abs(DIR.comp)*.05,bu=.0035*h;
+  for(let k=0;k<N;k++){if(solid[k])continue;v[k]+=bu*T[k];if(por[k]<1){const pf=h===1?por[k]:Math.pow(por[k],h);u[k]*=pf;v[k]*=pf}}
+  if(S.inv){const iv=Math.pow(.94,h);for(let k=JI*NX;k<N;k++)v[k]*=iv}
+  vort(h);
   for(const k of src)v[k]=f.v;
-  adv(u2,u);adv(v2,v);[u,u2]=[u2,u];[v,v2]=[v2,v];bounds();
+  adv(u2,u,h);adv(v2,v,h);[u,u2]=[u2,u];[v,v2]=[v2,v];bounds();
   for(let j=1;j<NY-1;j++)v[2+j*NX]+=(Math.random()-.5)*U*.02;
   project();bounds();
-  adv(d2,d);[d,d2]=[d2,d];adv(T2,T);[T,T2]=[T2,T];
+  adv(d2,d,h);[d,d2]=[d2,d];adv(T2,T,h);[T,T2]=[T2,T];
   sbounds(d);sbounds(T);
   for(const k of src){d[k]=1;T[k]=f.t}
-  for(let k=0;k<N;k++){d[k]*=.9994;T[k]*=.986}
-  if(S.inv)for(let k=JI*NX;k<N;k++)T[k]*=.8;
+  const dd=Math.pow(.9994,h),td=Math.pow(.986,h);
+  for(let k=0;k<N;k++){d[k]*=dd;T[k]*=td}
+  if(S.inv){const ti=Math.pow(.8,h);for(let k=JI*NX;k<N;k++)T[k]*=ti}
 }
 
 /* tracers */
@@ -572,14 +584,19 @@ async function fetchStook(){
 const stookTimer=setInterval(fetchStook,10*60*1000);
 
 syncUI();buildMask();initFlow();info();fetchWind();fetchStook();
-let frame=0,acc=0,last=0,sc=0;
-/* time-based: always ~240 solver steps per second, whatever the screen refresh rate (60 Hz or 120 Hz) */
-const SPS=240,MAXF=8;
+let frame=0,acc=0,last=0,sc=0,stepMs=0;
+/* time-based: always 240 base steps of simulated time per second, whatever the screen refresh rate (60 Hz or 120 Hz).
+   Slow devices take fewer, bigger steps (H > 1) so the smoke still moves at real speed. */
+const SPS=240,MAXF=8,BUDGET=500;
 function loop(now){
   const dt=last?Math.min(.1,(now-last)/1000):0;last=now;
-  if(running){acc=Math.min(acc+dt*SPS,MAXF);const n=Math.floor(acc);acc-=n;
-    for(let i=0;i<n;i++){step();if(++sc%2===0)sample()}
-    if(n)moveTracers(n)}
+  if(running){acc=Math.min(acc+dt*SPS/H,MAXF);const n=Math.floor(acc);acc-=n;
+    if(n){const h=H,t0=performance.now();
+      for(let i=0;i<n;i++){step(h);sc+=h;while(sc>=2){sc-=2;sample()}}
+      const ms=(performance.now()-t0)/n;stepMs=stepMs?stepMs*.9+ms*.1:ms;
+      /* keep the solver under BUDGET ms of work per second of real time */
+      const ht=Math.min(HMAX,Math.max(1,stepMs*SPS/BUDGET));H+=(ht-H)*.05;if(H<1.02)H=1;
+      moveTracers(n*h)}}
   draw();
   if(++frame%15===0)updateMeters();
   requestAnimationFrame(loop);
