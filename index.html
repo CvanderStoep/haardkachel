@@ -1,0 +1,591 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Rook rond je huis</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Barlow:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE: praktisch en helder, als een goede bouwkundige die het je laat zien
+   IDEA: een doorsnede van straat tot tuin van dit huis, waar de wind echt doorheen waait
+   PICTURE: live 2D-stromingssimulatie met een rookpluim uit je eigen pijp, luchtsporen en roosters die rood kleuren
+   COLOUR and TYPE: luchtblauw veld, baksteenrood huis, rookgrijs en okerbruin; Barlow Condensed + Barlow
+   LAYOUT: simulatie groot bovenaan, bovenaanzicht ernaast, meters eronder; alle instellingen in een uitschuifpaneel */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0f151b);--ink:light-dark(#17212b,#e8eef3);--mut:light-dark(#56636e,#9eabb6);--line:light-dark(#dbe2e7,#27333e);--panel:light-dark(#f3f6f8,#151e27);--acc:#c4462b;--accs:light-dark(#fbe9e4,#3a1d16)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Barlow,system-ui,sans-serif;overflow-x:clip}
+.band{padding:clamp(20px,3.4vw,48px) max(4vw,16px)}
+h1,h2,h3{font-family:"Barlow Condensed",Barlow,sans-serif;line-height:1.05;text-wrap:balance;margin:0}
+h1{font-size:clamp(32px,4.6vw,50px)}
+h3{font-size:20px;margin-bottom:4px}
+.top{padding-bottom:12px;max-width:1240px;margin:0 auto}
+.lede{margin:10px 0 0;max-width:68ch;color:var(--mut);font-size:17px}
+.wrap{display:grid;grid-template-columns:minmax(0,1fr) 310px;gap:24px;max-width:1240px;margin:0 auto;padding-top:12px}
+.fig{position:relative;aspect-ratio:48/22;border-radius:10px;overflow:hidden;background:#bfe0ef}
+.fig>canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+.wind{position:absolute;left:12px;top:10px;font:600 14px Barlow,sans-serif;color:#0f2a3a;background:rgba(255,255,255,.78);padding:3px 10px;border-radius:20px;white-space:nowrap}
+.legend{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:14px;color:var(--mut);margin-top:8px}
+.legend i{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:6px;vertical-align:-1px}
+.bar{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0 4px;align-items:center}
+.bar .lbl{color:var(--mut);font-size:14px;margin-right:2px}
+button{font:500 15px Barlow,sans-serif;min-height:40px;padding:0 14px;border-radius:8px;border:1px solid var(--line);background:var(--panel);color:var(--ink);cursor:pointer}
+button:hover{border-color:var(--acc)}
+button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+button.main{background:var(--acc);border-color:var(--acc);color:#fff}
+.meters{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px;margin-top:14px}
+.m{background:var(--panel);border-radius:8px;padding:10px 12px}
+.m.key{outline:2px solid var(--acc);outline-offset:-2px}
+.m b{display:block;font-weight:600;font-size:15px}
+.m .track{height:8px;border-radius:4px;background:var(--line);margin:8px 0 6px;overflow:hidden;display:flex}
+.m .fill{height:100%;width:0;transition:width .4s}
+.m small{display:block;color:var(--mut);font-size:13px;line-height:1.35}
+.m.off{opacity:.45}
+.hint{margin:-6px 0 14px;font-size:14px;color:var(--mut)}.hint a{color:var(--acc)}
+.mhelp{margin:14px 0 0;font-size:14px;color:var(--mut);max-width:70ch}
+.sw{display:inline-block;width:11px;height:11px;border-radius:2px;margin:0 4px 0 2px;vertical-align:-1px}
+.ctl{background:var(--panel);border-radius:10px;padding:16px 16px 8px;align-self:start}
+.ctl h3{margin-top:6px}
+.row{margin:0 0 14px}
+.row label{display:flex;justify-content:space-between;gap:8px;font-weight:500;font-size:15px}
+.row output{color:var(--acc);font-weight:600;white-space:nowrap}
+input[type=range]{width:100%;height:30px;accent-color:var(--acc);margin:2px 0 0}
+select{width:100%;font:16px Barlow,sans-serif;min-height:44px;margin-top:4px;padding:0 10px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--ink)}
+.chk{display:flex!important;justify-content:flex-start!important;align-items:center;gap:10px;min-height:40px;cursor:pointer}
+.chk input{width:20px;height:20px;accent-color:var(--acc)}
+.dim{display:none}
+.info{background:var(--accs);border-radius:8px;padding:10px 12px;font-size:15px;margin:4px 0 14px}
+.info strong{display:block;font-size:16px}
+.info p{margin:6px 0 0}
+.topv{background:var(--bg);border-radius:8px;padding:8px;margin:0 0 12px}
+.topv svg{display:block;width:100%;height:auto;max-height:300px}
+.topv small{display:block;text-align:center;color:var(--mut);font-size:13px}
+.notes{max-width:1240px;margin:0 auto;display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:22px 32px}
+.notes p{margin:0;color:var(--mut)}
+.fine{grid-column:1/-1;font-size:14px;color:var(--mut);border-top:1px solid var(--line);padding-top:14px}
+@media(max-width:900px){.wrap{grid-template-columns:minmax(0,1fr)}}
+.vb{position:absolute;right:12px;top:40px;font:600 14px Barlow,sans-serif;color:#17212b;background:rgba(255,255,255,.88);padding:5px 10px;border-radius:8px;border-left:6px solid #8fc3dc;max-width:60%}
+.vb span{display:block;font-weight:500;font-size:13px;color:#3d4954}
+@media(max-width:600px){.wind{font-size:12px;left:8px;top:6px}.vb{font-size:12px;top:auto;bottom:26px;right:6px;padding:3px 8px}.vb span{font-size:11px}}
+.setb{width:100%;margin:2px 0 8px}
+dialog.set{position:fixed;inset:0 0 0 auto;margin:0;height:100dvh;max-height:none;width:min(380px,100vw);padding:0 20px 20px;border:0;border-left:1px solid var(--line);background:var(--panel);color:var(--ink);overflow-y:auto;box-shadow:-8px 0 30px rgba(0,0,0,.15)}
+dialog.set::backdrop{background:rgba(15,21,27,.18)}
+dialog.set h3{margin-top:18px}
+.sethead{position:sticky;top:0;z-index:1;display:flex;justify-content:space-between;align-items:center;gap:12px;background:var(--panel);padding:16px 0 10px;border-bottom:1px solid var(--line);margin-bottom:12px}
+.sethead h2{font-size:28px}
+.sethint{margin:0 0 4px}
+.wis{max-width:1240px;margin:0 auto;padding-top:0}
+.wis details{border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
+.wis summary{cursor:pointer;padding:18px 0;list-style:none}
+.wis summary::-webkit-details-marker{display:none}
+.wis summary h2{display:inline;font-size:clamp(24px,3vw,32px)}
+.wis summary h2::before{content:"▸ ";color:var(--acc)}
+.wis details[open] summary h2::before{content:"▾ "}
+.wis summary span{display:block;color:var(--mut);font-size:15px;margin-top:4px}
+.wisbody{max-width:78ch;padding-bottom:20px}
+.wisbody h3{margin:26px 0 6px}
+.wisbody p{margin:8px 0;color:var(--ink)}
+.wisbody math[display=block]{margin:12px 0;padding:10px 12px;background:var(--panel);border-radius:8px;overflow-x:auto;max-width:100%;font-size:1.1em}
+.bron{margin:8px 0;padding-left:20px}.bron li{margin:4px 0}
+.stook{margin:10px 0 0;padding:8px 12px;border-radius:8px;background:var(--panel);border-left:6px solid var(--line);font-size:15px}
+.stook b{font-weight:600}.stook small{color:var(--mut);font-size:13px}.stook a{color:var(--acc)}
+</style>
+</head>
+<body>
+<header class="band top">
+  <h1>Waar gaat de rook van je haardkachel heen?</h1>
+  <p class="lede">Een doorsnede van je huis, van de straat tot de tuin: plat dak, dakterras over de hele achtergevel, laatste huis van de rij, en de aanzuig van je ventilatie op de gevel boven het terras. Kies de windrichting op het kompas en kijk waar de rook uit je pijp terechtkomt.</p>
+</header>
+
+<main class="band wrap">
+  <section>
+    <div class="fig" id="fig"><canvas id="cv" aria-label="Simulatie van rook en wind rond het huis"></canvas><div class="wind" id="windlbl">Wind →</div><div class="vb" id="vb">Aanzuig ventilatie: meten…</div></div>
+    <div class="legend"><span><i style="background:#4a4644"></i>rook uit je pijp</span><span>ramen en roosters: schoon <i style="background:linear-gradient(90deg,#8fc3dc,#e9b44c,#e0472f);width:44px;margin:0 6px"></i> veel rook</span></div>
+    <p class="stook" id="stook"><b>Stookwijzer:</b> ophalen…</p>
+    <div class="bar">
+      <button class="main" id="play">Pauze</button>
+      <button id="clear">Rook wissen</button>
+      <button id="flow">Luchtstroming verbergen</button>
+      <button id="openset2" type="button">Instellingen</button>
+    </div>
+    <div class="bar">
+      <span class="lbl">Situaties:</span>
+      <button data-p="stil">Windstille winteravond</button>
+      <button data-p="mijn">Reset</button>
+    </div>
+    <p class="mhelp">Hoeveel rook komt er op elke plek? Hoe langer de balk, hoe meer rook. De kleur loopt van blauw (schoon) via geel naar rood (veel rook).</p>
+    <div class="meters" id="meters"></div>
+  </section>
+
+  <aside class="ctl" id="ctl">
+    <div class="topv"><svg id="top" viewBox="-22 -22 44 44" role="img" aria-label="Bovenaanzicht met wind en rookpluim"></svg><small>Bovenaanzicht, noorden boven</small></div>
+    <div class="info" id="info"></div>
+    <button class="setb" id="openset" type="button">Instellingen aanpassen</button>
+  </aside>
+</main>
+
+<dialog class="set" id="set" aria-labelledby="set-t">
+  <div class="sethead"><h2 id="set-t">Instellingen</h2><button id="closeset" type="button" aria-label="Sluiten">Sluiten</button></div>
+  <p class="hint sethint">Wijzigingen zie je meteen in de simulatie. Reset zet alles terug.</p>
+    <h3>Wind</h3>
+    <div class="row"><label for="wdir">Wind uit</label><select id="wdir"></select></div>
+    <div class="row"><label for="gar">Achtertuin kijkt naar</label><select id="gar"></select></div>
+    <div class="row"><label class="chk"><input type="checkbox" id="live"> Actuele wind automatisch (Buienradar, Rotterdam)</label></div>
+    <p class="hint" id="livest">Weergegevens: <a href="https://www.buienradar.nl">Buienradar.nl</a></p>
+    <div class="row"><label for="wind">Windsnelheid <output id="o-wind"></output></label><input type="range" id="wind" min="0" max="12" step="0.5"></div>
+    <div class="row"><label class="chk"><input type="checkbox" id="inv"> Inversie (koude, stille lucht)</label></div>
+    <h3>Jouw huis</h3>
+    <div class="row"><label for="hh">Hoogte dakrand <output id="o-hh"></output></label><input type="range" id="hh" min="6" max="12" step="0.1"></div>
+    <div class="row"><label for="td">Diepte dakterras <output id="o-td"></output></label><input type="range" id="td" min="0" max="5" step="0.5"></div>
+    <div class="row tdx"><label for="th">Hoogte dakterras <output id="o-th"></output></label><input type="range" id="th" min="3" max="8" step="0.1"></div>
+    <h3>Rookkanaal</h3>
+    <div class="row"><label for="cl">Jouw pijp: afstand tot voorgevel <output id="o-cl"></output></label><input type="range" id="cl" min="0.5" max="9" step="0.1"></div>
+    <div class="row"><label for="ch">Jouw pijp: hoogte boven dak <output id="o-ch"></output></label><input type="range" id="ch" min="0.3" max="4" step="0.1"></div>
+    <div class="row"><label for="fuel">Stookbron</label>
+      <select id="fuel"><option value="ketel">Cv-ketel (koele rook)</option><option value="haard">Haardkachel, goed brandend</option><option value="smeul">Haardkachel, smeulend of net aangestoken (koele rook)</option><option value="open">Open haard (hete rook)</option></select></div>
+    <h3>Ventilatie-aanzuig</h3>
+    <div class="row"><label for="vent">Plek van het aanzuigrooster</label>
+      <select id="vent"><option value="opbouw">Gevel bovenverdieping, boven het terras</option><option value="dak">Op het dak</option><option value="achter">Achtergevel</option><option value="voor">Voorgevel</option></select></div>
+    <div class="row vdak"><label for="vdx">Afstand dakrooster tot je pijp <output id="o-vdx"></output></label><input type="range" id="vdx" min="-5" max="5" step="0.5"></div>
+    <div class="row vgev"><label for="vh">Hoogte van het rooster <output id="o-vh"></output></label><input type="range" id="vh" min="0.5" max="11.5" step="0.1"></div>
+    <div class="row"><label for="q">Debiet aanzuig <output id="o-q"></output></label><input type="range" id="q" min="0" max="400" step="10"></div>
+    <h3>Omgeving</h3>
+    <div class="row"><label for="nb">Ander huis tegenover</label>
+      <select id="nb"><option value="none">Geen</option><option value="lee">Windafwaarts</option><option value="loef">Windopwaarts</option></select></div>
+    <div class="row nbx"><label for="nbd">Afstand <output id="o-nbd"></output></label><input type="range" id="nbd" min="3" max="12" step="0.5"></div>
+    <div class="row nbx"><label for="nbh">Hoogte <output id="o-nbh"></output></label><input type="range" id="nbh" min="5" max="14" step="0.5"></div>
+    <div class="row"><label class="chk"><input type="checkbox" id="tree"> Boom aan de windkant</label></div>
+</dialog>
+
+<section class="band notes">
+  <div><h3>Wind vanaf de straat</h3><p>De wind gaat over het dak en valt achter de bovenverdieping weg. Boven het terras ontstaat dan een wervel die lucht van het dak naar beneden trekt, langs de gevel waar je aanzuig zit. Rook die laag over het dak waait, kan daar binnengezogen worden.</p></div>
+  <div><h3>Wind vanuit de tuin</h3><p>Nu staat je aanzuig aan de windkant. De wind drukt verse lucht tegen de gevel en de rook waait meestal richting de straat.</p></div>
+  <div><h3>Windstil en koud</h3><p>Bij inversie stijgt de rook maar een klein stukje en blijft daarna hangen. Smeult de kachel of is hij net aangestoken, dan is de rook koel en stijgt hij nauwelijks. Juist op zulke avonden hangt er rook rond het huis, ook bij je aanzuig.</p></div>
+  <div><h3>Hoe ver zuigt een aanzuig?</h3><p>Minder ver dan je denkt. Bij 150 m³/h is de luchtsnelheid op een halve meter van het rooster ongeveer 3 cm/s, op 1 m nog 7 mm/s en op 2 m bijna niets. Een kaars kun je van een meter afstand uitblazen, maar niet uitzuigen. Een aanzuig trekt de rook dus niet uit de pijp: hij ademt in wat er al om de gevel hangt.</p></div>
+</section>
+<section class="band wis" id="wiskunde">
+  <details>
+    <summary><h2>Hoe rekent de simulatie? De wiskunde erachter</h2><span>Voor wie de formules wil zien. Klik om uit te klappen.</span></summary>
+    <div class="wisbody">
+    <h3>0. De vergelijkingen</h3>
+    <p>Het model benadert de vergelijkingen voor een onsamendrukbare stroming (Navier-Stokes), met een opwaartse kracht voor warme lucht (Boussinesq-benadering):</p>
+    <math display="block"><mfrac><mrow><mo>∂</mo><mi mathvariant="bold">u</mi></mrow><mrow><mo>∂</mo><mi>t</mi></mrow></mfrac><mo>+</mo><mo stretchy="false">(</mo><mi mathvariant="bold">u</mi><mo>·</mo><mo>∇</mo><mo stretchy="false">)</mo><mi mathvariant="bold">u</mi><mo>=</mo><mo>−</mo><mfrac><mn>1</mn><mi>ρ</mi></mfrac><mo>∇</mo><mi>p</mi><mo>+</mo><mi>ν</mi><msup><mo>∇</mo><mn>2</mn></msup><mi mathvariant="bold">u</mi><mo>+</mo><mi mathvariant="bold">f</mi><mspace width="2em"/><mtext>(beweging)</mtext></math>
+    <math display="block"><mo>∇</mo><mo>·</mo><mi mathvariant="bold">u</mi><mo>=</mo><mn>0</mn><mspace width="2em"/><mtext>(onsamendrukbaar)</mtext></math>
+    <math display="block"><mfrac><mrow><mo>∂</mo><mi>φ</mi></mrow><mrow><mo>∂</mo><mi>t</mi></mrow></mfrac><mo>+</mo><mi mathvariant="bold">u</mi><mo>·</mo><mo>∇</mo><mi>φ</mi><mo>=</mo><mn>0</mn><mspace width="2em"/><mtext>(meevoeren)</mtext></math>
+    <p>De Griekse letter <math><mi>φ</mi></math> (phi) staat in deze laatste vergelijking voor iets dat met de lucht meereist zonder zelf te bewegen. In de simulatie zijn dat er twee: <math><mi>d</mi></math> = de hoeveelheid rook uit je pijp, en <math><mi>T</mi></math> = hoeveel warmer de lucht is dan de omgeving. Voor allebei geldt dezelfde regel: ze veranderen alleen doordat de wind ze verplaatst. Daarom schrijf ik ze samen op met <math><mi>φ</mi></math>.</p>
+    <p>Hierin is <math><mi mathvariant="bold">u</mi><mo>=</mo><mo stretchy="false">(</mo><mi>u</mi><mo>,</mo><mi>v</mi><mo stretchy="false">)</mo></math> de windsnelheid, <math><mi>p</mi></math> de druk, <math><mi>ρ</mi></math> de dichtheid van lucht, <math><mi>ν</mi></math> de viscositeit en <math><mi mathvariant="bold">f</mi></math> de externe krachten (opwaartse kracht en wervelversterking, zie hieronder). Het raster heeft vakjes van <math><mi>Δ</mi><mi>x</mi><mo>=</mo><mn>0,2</mn></math>&nbsp;m en een tijdstap van <math><mi>Δ</mi><mi>t</mi><mo>≈</mo><mn>0,01</mn></math>&nbsp;s. De viscositeitsterm staat niet in de code: het grove raster dempt de stroming vanzelf al meer dan de echte viscositeit van lucht.</p>
+    <p>Elke tijdstap bestaat uit drie deelstappen:</p>
+    <math display="block"><msup><mi mathvariant="bold">u</mi><mi>n</mi></msup><mo>→</mo><msup><mi mathvariant="bold">u</mi><mo>′</mo></msup><mo>→</mo><msup><mi mathvariant="bold">u</mi><mo>*</mo></msup><mo>→</mo><msup><mi mathvariant="bold">u</mi><mrow><mi>n</mi><mo>+</mo><mn>1</mn></mrow></msup></math>
+    <p>Eerst de krachten (<math><msup><mi mathvariant="bold">u</mi><mo>′</mo></msup></math>), dan de advectie (<math><msup><mi mathvariant="bold">u</mi><mo>*</mo></msup></math>), dan de drukcorrectie (<math><msup><mi mathvariant="bold">u</mi><mrow><mi>n</mi><mo>+</mo><mn>1</mn></mrow></msup></math>).</p>
+
+    <h3>1. Krachten: opstijgen en werveling</h3>
+    <p><strong>Opwaartse kracht.</strong> Warme lucht is lichter en krijgt een duw omhoog, evenredig met het temperatuurverschil <math><mi>T</mi></math>:</p>
+    <math display="block"><msup><mi>v</mi><mo>′</mo></msup><mo>=</mo><mi>v</mi><mo>+</mo><mi>β</mi><mi>T</mi><mi>Δ</mi><mi>t</mi><mo>,</mo><mspace width="1.5em"/><mi>β</mi><mi>Δ</mi><mi>t</mi><mo>=</mo><mn>0,0035</mn></math>
+    <p><strong>Vorticity confinement.</strong> Eerst de vorticiteit (rotatie) per vakje:</p>
+    <math display="block"><mi>ω</mi><mo>=</mo><mfrac><mrow><mo>∂</mo><mi>v</mi></mrow><mrow><mo>∂</mo><mi>x</mi></mrow></mfrac><mo>−</mo><mfrac><mrow><mo>∂</mo><mi>u</mi></mrow><mrow><mo>∂</mo><mi>y</mi></mrow></mfrac><mo>≈</mo><mfrac><mrow><msub><mi>v</mi><mrow><mi>i</mi><mo>+</mo><mn>1</mn><mo>,</mo><mi>j</mi></mrow></msub><mo>−</mo><msub><mi>v</mi><mrow><mi>i</mi><mo>−</mo><mn>1</mn><mo>,</mo><mi>j</mi></mrow></msub></mrow><mn>2</mn></mfrac><mo>−</mo><mfrac><mrow><msub><mi>u</mi><mrow><mi>i</mi><mo>,</mo><mi>j</mi><mo>+</mo><mn>1</mn></mrow></msub><mo>−</mo><msub><mi>u</mi><mrow><mi>i</mi><mo>,</mo><mi>j</mi><mo>−</mo><mn>1</mn></mrow></msub></mrow><mn>2</mn></mfrac></math>
+    <p>Dan een eenheidsvector die naar het centrum van de wervel wijst, en een kracht die daar loodrecht op staat en de lucht rond het centrum duwt:</p>
+    <math display="block"><mi mathvariant="bold">N</mi><mo>=</mo><mfrac><mrow><mo>∇</mo><mo stretchy="false">|</mo><mi>ω</mi><mo stretchy="false">|</mo></mrow><mrow><mo stretchy="false">‖</mo><mo>∇</mo><mo stretchy="false">|</mo><mi>ω</mi><mo stretchy="false">|</mo><mo stretchy="false">‖</mo></mrow></mfrac><mo>,</mo><mspace width="1.5em"/><msub><mi mathvariant="bold">f</mi><mi>ω</mi></msub><mo>=</mo><mi>ε</mi><mo stretchy="false">(</mo><msub><mi>N</mi><mi>y</mi></msub><mi>ω</mi><mo>,</mo><mspace width="0.3em"/><mo>−</mo><msub><mi>N</mi><mi>x</mi></msub><mi>ω</mi><mo stretchy="false">)</mo><mo>,</mo><mspace width="1.5em"/><mi>ε</mi><mo>=</mo><mn>0,05</mn></math>
+    <p>Zo krijgt een wervel terug wat de numerieke demping eraf haalt.</p>
+
+    <h3>2. Advectie: semi-Lagrangiaans terugkijken</h3>
+    <p>In plaats van afgeleiden uit te rekenen, volgt de simulatie per vakje een luchtdeeltje terug in de tijd (methode "Stable Fluids" van Jos Stam):</p>
+    <math display="block"><msup><mi>φ</mi><mrow><mi>n</mi><mo>+</mo><mn>1</mn></mrow></msup><mo stretchy="false">(</mo><mi mathvariant="bold">x</mi><mo stretchy="false">)</mo><mo>=</mo><msup><mi>φ</mi><mi>n</mi></msup><mo stretchy="false">(</mo><mi mathvariant="bold">x</mi><mo>−</mo><mi mathvariant="bold">u</mi><mo stretchy="false">(</mo><mi mathvariant="bold">x</mi><mo stretchy="false">)</mo><mspace width="0.15em"/><mi>Δ</mi><mi>t</mi><mo stretchy="false">)</mo></math>
+    <p>Het vertrekpunt <math><msub><mi mathvariant="bold">x</mi><mn>0</mn></msub></math> ligt meestal tussen vier vakjes in. De waarde daar komt uit bilineaire interpolatie, met <math><mi>a</mi></math> en <math><mi>b</mi></math> de afstanden tot het vakje linksonder:</p>
+    <math display="block"><mi>φ</mi><mo stretchy="false">(</mo><msub><mi mathvariant="bold">x</mi><mn>0</mn></msub><mo stretchy="false">)</mo><mo>=</mo><mo stretchy="false">(</mo><mn>1</mn><mo>−</mo><mi>b</mi><mo stretchy="false">)</mo><mo>[</mo><mo stretchy="false">(</mo><mn>1</mn><mo>−</mo><mi>a</mi><mo stretchy="false">)</mo><msub><mi>φ</mi><mrow><mi>i</mi><mo>,</mo><mi>j</mi></mrow></msub><mo>+</mo><mi>a</mi><msub><mi>φ</mi><mrow><mi>i</mi><mo>+</mo><mn>1</mn><mo>,</mo><mi>j</mi></mrow></msub><mo>]</mo><mo>+</mo><mi>b</mi><mo>[</mo><mo stretchy="false">(</mo><mn>1</mn><mo>−</mo><mi>a</mi><mo stretchy="false">)</mo><msub><mi>φ</mi><mrow><mi>i</mi><mo>,</mo><mi>j</mi><mo>+</mo><mn>1</mn></mrow></msub><mo>+</mo><mi>a</mi><msub><mi>φ</mi><mrow><mi>i</mi><mo>+</mo><mn>1</mn><mo>,</mo><mi>j</mi><mo>+</mo><mn>1</mn></mrow></msub><mo>]</mo></math>
+    <p><strong>Waarom dit nooit ontploft.</strong> De vier gewichten zijn allemaal positief en tellen op tot 1. De nieuwe waarde is dus altijd een gewogen gemiddelde van oude waarden:</p>
+    <math display="block"><mo movablelimits="false">min</mo><msup><mi>φ</mi><mi>n</mi></msup><mo>≤</mo><msup><mi>φ</mi><mrow><mi>n</mi><mo>+</mo><mn>1</mn></mrow></msup><mo>≤</mo><mo movablelimits="false">max</mo><msup><mi>φ</mi><mi>n</mi></msup></math>
+    <p>Een gewone methode moet aan de CFL-voorwaarde <math><mo stretchy="false">|</mo><mi>u</mi><mo stretchy="false">|</mo><mi>Δ</mi><mi>t</mi><mo>/</mo><mi>Δ</mi><mi>x</mi><mo>&lt;</mo><mn>1</mn></math> voldoen, anders groeien fouten exponentieel. Hier is die alleen nodig voor de nauwkeurigheid. De prijs: elke interpolatie middelt een beetje uit, en dat vervangt de viscositeit. Rook en warmte sterven per stap ook iets uit: <math><mi>d</mi><mo>←</mo><mn>0,9994</mn><mspace width="0.1em"/><mi>d</mi></math> en <math><mi>T</mi><mo>←</mo><mn>0,986</mn><mspace width="0.1em"/><mi>T</mi></math>.</p>
+
+    <h3>3. Drukcorrectie (projectie)</h3>
+    <p>Na de advectie klopt <math><mo>∇</mo><mo>·</mo><mi mathvariant="bold">u</mi><mo>=</mo><mn>0</mn></math> niet meer: in sommige vakjes "verdwijnt" of "ontstaat" lucht, bijvoorbeeld waar de wind tegen je gevel botst. Elk snelheidsveld is te splitsen in een divergentievrij deel en een gradiënt (Helmholtz-Hodge):</p>
+    <math display="block"><msup><mi mathvariant="bold">u</mi><mo>*</mo></msup><mo>=</mo><msup><mi mathvariant="bold">u</mi><mrow><mi>n</mi><mo>+</mo><mn>1</mn></mrow></msup><mo>+</mo><mo>∇</mo><mi>p</mi><mo>,</mo><mspace width="1.5em"/><mo>∇</mo><mo>·</mo><msup><mi mathvariant="bold">u</mi><mrow><mi>n</mi><mo>+</mo><mn>1</mn></mrow></msup><mo>=</mo><mn>0</mn><mspace width="1.5em"/><mo>⟹</mo><mspace width="1.5em"/><msup><mo>∇</mo><mn>2</mn></msup><mi>p</mi><mo>=</mo><mo>∇</mo><mo>·</mo><msup><mi mathvariant="bold">u</mi><mo>*</mo></msup></math>
+    <p>Op het raster (in vakjes, <math><mi>Δ</mi><mi>x</mi><mo>=</mo><mn>1</mn></math>) wordt dat, met de divergentie <math><msub><mi>D</mi><mrow><mi>i</mi><mo>,</mo><mi>j</mi></mrow></msub></math>:</p>
+    <math display="block"><msub><mi>D</mi><mrow><mi>i</mi><mo>,</mo><mi>j</mi></mrow></msub><mo>=</mo><mfrac><mrow><msubsup><mi>u</mi><mrow><mi>i</mi><mo>+</mo><mn>1</mn><mo>,</mo><mi>j</mi></mrow><mo>*</mo></msubsup><mo>−</mo><msubsup><mi>u</mi><mrow><mi>i</mi><mo>−</mo><mn>1</mn><mo>,</mo><mi>j</mi></mrow><mo>*</mo></msubsup></mrow><mn>2</mn></mfrac><mo>+</mo><mfrac><mrow><msubsup><mi>v</mi><mrow><mi>i</mi><mo>,</mo><mi>j</mi><mo>+</mo><mn>1</mn></mrow><mo>*</mo></msubsup><mo>−</mo><msubsup><mi>v</mi><mrow><mi>i</mi><mo>,</mo><mi>j</mi><mo>−</mo><mn>1</mn></mrow><mo>*</mo></msubsup></mrow><mn>2</mn></mfrac></math>
+    <math display="block"><msub><mi>p</mi><mrow><mi>i</mi><mo>−</mo><mn>1</mn><mo>,</mo><mi>j</mi></mrow></msub><mo>+</mo><msub><mi>p</mi><mrow><mi>i</mi><mo>+</mo><mn>1</mn><mo>,</mo><mi>j</mi></mrow></msub><mo>+</mo><msub><mi>p</mi><mrow><mi>i</mi><mo>,</mo><mi>j</mi><mo>−</mo><mn>1</mn></mrow></msub><mo>+</mo><msub><mi>p</mi><mrow><mi>i</mi><mo>,</mo><mi>j</mi><mo>+</mo><mn>1</mn></mrow></msub><mo>−</mo><mn>4</mn><msub><mi>p</mi><mrow><mi>i</mi><mo>,</mo><mi>j</mi></mrow></msub><mo>=</mo><msub><mi>D</mi><mrow><mi>i</mi><mo>,</mo><mi>j</mi></mrow></msub></math>
+    <p><strong>Gauss-Seidel</strong> lost dit stap voor stap op: zet de vergelijking om naar <math><msub><mi>p</mi><mrow><mi>i</mi><mo>,</mo><mi>j</mi></mrow></msub></math> en gebruik meteen de nieuwste buurwaarden. Dat gebeurt 28 keer per tijdstap, beginnend bij de druk van de vorige stap:</p>
+    <math display="block"><msub><mi>p</mi><mrow><mi>i</mi><mo>,</mo><mi>j</mi></mrow></msub><mo>←</mo><mfrac><mn>1</mn><mn>4</mn></mfrac><mo stretchy="false">(</mo><msub><mi>p</mi><mrow><mi>i</mi><mo>−</mo><mn>1</mn><mo>,</mo><mi>j</mi></mrow></msub><mo>+</mo><msub><mi>p</mi><mrow><mi>i</mi><mo>+</mo><mn>1</mn><mo>,</mo><mi>j</mi></mrow></msub><mo>+</mo><msub><mi>p</mi><mrow><mi>i</mi><mo>,</mo><mi>j</mi><mo>−</mo><mn>1</mn></mrow></msub><mo>+</mo><msub><mi>p</mi><mrow><mi>i</mi><mo>,</mo><mi>j</mi><mo>+</mo><mn>1</mn></mrow></msub><mo>−</mo><msub><mi>D</mi><mrow><mi>i</mi><mo>,</mo><mi>j</mi></mrow></msub><mo stretchy="false">)</mo></math>
+    <p>Bij een muur wordt voor het massieve buurvakje <math><msub><mi>p</mi><mtext>buur</mtext></msub><mo>=</mo><msub><mi>p</mi><mrow><mi>i</mi><mo>,</mo><mi>j</mi></mrow></msub></math> gebruikt. Dat komt neer op <math><mo>∂</mo><mi>p</mi><mo>/</mo><mo>∂</mo><mi>n</mi><mo>=</mo><mn>0</mn></math>: er stroomt geen lucht door de muur. Aan de open randen rechts en boven is <math><mi>p</mi><mo>=</mo><mn>0</mn></math>. Ten slotte gaat de drukgradiënt van de snelheid af:</p>
+    <math display="block"><msubsup><mi>u</mi><mrow><mi>i</mi><mo>,</mo><mi>j</mi></mrow><mrow><mi>n</mi><mo>+</mo><mn>1</mn></mrow></msubsup><mo>=</mo><msubsup><mi>u</mi><mrow><mi>i</mi><mo>,</mo><mi>j</mi></mrow><mo>*</mo></msubsup><mo>−</mo><mfrac><mrow><msub><mi>p</mi><mrow><mi>i</mi><mo>+</mo><mn>1</mn><mo>,</mo><mi>j</mi></mrow></msub><mo>−</mo><msub><mi>p</mi><mrow><mi>i</mi><mo>−</mo><mn>1</mn><mo>,</mo><mi>j</mi></mrow></msub></mrow><mn>2</mn></mfrac><mo>,</mo><mspace width="1.5em"/><msubsup><mi>v</mi><mrow><mi>i</mi><mo>,</mo><mi>j</mi></mrow><mrow><mi>n</mi><mo>+</mo><mn>1</mn></mrow></msubsup><mo>=</mo><msubsup><mi>v</mi><mrow><mi>i</mi><mo>,</mo><mi>j</mi></mrow><mo>*</mo></msubsup><mo>−</mo><mfrac><mrow><msub><mi>p</mi><mrow><mi>i</mi><mo>,</mo><mi>j</mi><mo>+</mo><mn>1</mn></mrow></msub><mo>−</mo><msub><mi>p</mi><mrow><mi>i</mi><mo>,</mo><mi>j</mi><mo>−</mo><mn>1</mn></mrow></msub></mrow><mn>2</mn></mfrac></math>
+    <p><strong>Zo ontstaat de wervel achter je bovenverdieping.</strong> Lucht die tegen de gevel loopt, geeft een positieve <math><mi>D</mi></math>, dus hoge druk. De term <math><mo>−</mo><mo>∇</mo><mi>p</mi></math> duwt de lucht omhoog en over het dak. Achter de dakrand is <math><mi>D</mi><mo>&lt;</mo><mn>0</mn></math>: onderdruk, die de lucht weer naar beneden trekt, het terras op. Samen met de advectie geeft dat een rondgaande stroming.</p>
+
+    <h3>4. De ventilatie-aanzuig</h3>
+    <p>De aanzuig is een put in de drukvergelijking. In de <math><mi>n</mi></math> vakjes vóór het rooster verdwijnt lucht, met <math><mi>Q</mi></math> het debiet in m³/h:</p>
+    <math display="block"><mo>∇</mo><mo>·</mo><mi mathvariant="bold">u</mi><mo>=</mo><mo>−</mo><mfrac><mi>s</mi><mi>n</mi></mfrac><mo>,</mo><mspace width="1.5em"/><mi>s</mi><mo>=</mo><mi>Q</mi><mo>·</mo><mn>6,95</mn><mo>·</mo><msup><mn>10</mn><mrow><mo>−</mo><mn>5</mn></mrow></msup></math>
+    <p>De constante is zo gekozen dat de instroomsnelheid klopt met die van een echt muurrooster, dat lucht uit een halve bol aanzuigt:</p>
+    <math display="block"><mi>v</mi><mo stretchy="false">(</mo><mi>r</mi><mo stretchy="false">)</mo><mo>=</mo><mfrac><mi>Q</mi><mrow><mn>2</mn><mi>π</mi><msup><mi>r</mi><mn>2</mn></msup></mrow></mfrac><mspace width="1.5em"/><mo>⟹</mo><mspace width="1.5em"/><mi>v</mi><mo stretchy="false">(</mo><mn>0,5</mn><mtext>&nbsp;m</mtext><mo stretchy="false">)</mo><mo>≈</mo><mn>3</mn><mtext>&nbsp;cm/s</mtext><mo>,</mo><mspace width="1em"/><mi>v</mi><mo stretchy="false">(</mo><mn>1</mn><mtext>&nbsp;m</mtext><mo stretchy="false">)</mo><mo>≈</mo><mn>7</mn><mtext>&nbsp;mm/s</mtext></math>
+    <p>Door de factor <math><mn>1</mn><mo>/</mo><msup><mi>r</mi><mn>2</mn></msup></math> heeft een aanzuig zo weinig bereik. Dit is een ideale benadering: praktijkformules uit de ventilatietechniek, zoals die van Dalla Valle voor afzuigpunten, geven op afstand nog lagere snelheden. Het echte bereik is dus eerder nog kleiner.</p>
+
+    <h3>5. Het windprofiel</h3>
+    <p>Aan de linkerrand blaast de wind het raster in. Laag bij de grond is hij trager door wrijving met de bebouwing; alleen het deel dwars op je huis telt mee (<math><mi>θ</mi></math> is de hoek tussen wind en doorsnede):</p>
+    <math display="block"><mi>u</mi><mo stretchy="false">(</mo><mi>z</mi><mo stretchy="false">)</mo><mo>=</mo><msub><mi>U</mi><mtext>ref</mtext></msub><mspace width="0.15em"/><mo stretchy="false">|</mo><mi>cos</mi><mi>θ</mi><mo stretchy="false">|</mo><msup><mrow><mo>(</mo><mfrac><mi>z</mi><mrow><mn>10</mn><mtext>&nbsp;m</mtext></mrow></mfrac><mo>)</mo></mrow><mn>0,2</mn></msup></math>
+    <p>De exponent 0,2 is een tussenwaarde. Voor open land is 0,14 gangbaar, voor bebouwing eerder 0,22 tot 0,3. Met 0,2 loopt de wind laag bij de grond wat sneller dan in een echte woonwijk. Op de instroomrand komt een kleine willekeurige verstoring van ±1% van de windsnelheid, zodat wervels af en toe loslaten zoals in het echt.</p>
+
+    <h3>Waar komen deze formules vandaan?</h3>
+    <ul class="bron">
+      <li><strong>Navier-Stokes-vergelijkingen:</strong> klassieke stromingsleer, Claude-Louis Navier (1822) en George Stokes (1845).</li>
+      <li><strong>Opwaartse kracht:</strong> de Boussinesq-benadering, Joseph Boussinesq (rond 1900).</li>
+      <li><strong>Semi-Lagrangiaanse advectie:</strong> uit de meteorologie, Courant, Isaacson en Rees (1952). Toegepast op computergraphics door Jos Stam in <em>Stable Fluids</em> (SIGGRAPH 1999) en <em>Real-Time Fluid Dynamics for Games</em> (2003). Deze simulatie volgt die opzet grotendeels.</li>
+      <li><strong>Drukcorrectie (projectie):</strong> de projectiemethode van Alexandre Chorin (1967–1968), gebaseerd op de Helmholtz-Hodge-decompositie.</li>
+      <li><strong>Gauss-Seidel:</strong> klassieke iteratieve methode voor stelsels lineaire vergelijkingen (Gauss, Seidel 1874).</li>
+      <li><strong>Vorticity confinement:</strong> Steinhoff en Underhill (1994); voor rook toegepast door Fedkiw, Stam en Jensen in <em>Visual Simulation of Smoke</em> (SIGGRAPH 2001).</li>
+      <li><strong>Windprofiel:</strong> de machtswet (wet van Hellmann) uit de windtechniek.</li>
+      <li><strong>Aanzuig:</strong> behoud van massa door een halve bol rond het rooster.</li>
+      <li><strong>Overzichtsboek:</strong> Robert Bridson, <em>Fluid Simulation for Computer Graphics</em>.</li>
+    </ul>
+    <p><strong>Zelf gekozen, niet gemeten:</strong> de sterkte van de opwaartse kracht (0,0035), de wervelversterking (<math><mi>ε</mi><mo>=</mo><mn>0,05</mn></math>), de uitsterving van rook en warmte (0,9994 en 0,986) en de rookgegevens per stookbron. Die zijn zo ingesteld dat het gedrag er natuurkundig redelijk uitziet.</p>
+    <p>Dit zijn standaardmethodes uit de computergraphics: gemaakt om stroming geloofwaardig en stabiel te laten zien, niet om exact te rekenen. Ingenieurs gebruiken daarvoor CFD-software met fijnere rasters, 3D, turbulentiemodellen en gecontroleerde nauwkeurigheid.</p>
+    </div>
+  </details>
+</section>
+<section class="band notes">
+  <p class="fine">Dit is een vereenvoudigd 2D-stromingsmodel van voor naar achter, om te laten zien hoe het werkt. In het echt staan de pijp en de aanzuig ook een paar meter uit elkaar langs de gevel; dat zijdelingse effect zit niet in een doorsnede. Wind die schuin of langs de rij waait, zit maar voor een deel in de doorsnede: het bovenaanzicht laat zien waar de pluim zijwaarts heen gaat. Afmetingen zijn geschat uit foto's. Het is geen berekening volgens NEN 2757 en ook geen officiële beoordeling. De meters tonen een relatieve hoeveelheid rook vergeleken met de uitmonding, geen gemeten concentratie.</p>
+</section>
+
+<script>
+{
+const W_M=48,H_M=22,NX=240,NY=110,N=NX*NY,CS=W_M/NX,ITER=28,HX=16,HW=10;
+let u=new Float32Array(N),v=new Float32Array(N),u2=new Float32Array(N),v2=new Float32Array(N),
+    d=new Float32Array(N),d2=new Float32Array(N),T=new Float32Array(N),T2=new Float32Array(N);
+const p=new Float32Array(N),dv=new Float32Array(N),cu=new Float32Array(N),solid=new Uint8Array(N),por=new Float32Array(N).fill(1);
+const JI=Math.round(11/CS);
+let src=[],G={},sensors=[],running=true,showFlow=true;
+const DEF={wdir:270,gar:157.5,wind:6,inv:false,hh:9.3,td:3,th:6.4,cl:5.6,ch:0.9,fuel:'haard',vent:'opbouw',vdx:2,vh:8.4,q:150,live:true,nb:'none',nbd:8,nbh:9,tree:false};
+const S=Object.assign({},DEF);
+try{Object.assign(S,JSON.parse(localStorage.getItem('rook-sim8')||'{}'))}catch(err){}
+const FUEL={ketel:{t:.3,v:.09},smeul:{t:.12,v:.05},haard:{t:.65,v:.11},open:{t:1,v:.14}};
+const PRESETS={stil:()=>({wind:0.5,inv:true,fuel:'smeul'}),mijn:()=>({...DEF})};
+const PN=['N','NNO','NO','ONO','O','OZO','ZO','ZZO','Z','ZZW','ZW','WZW','W','WNW','NW','NNW'];
+const PL=['noorden','noordnoordoosten','noordoosten','oostnoordoosten','oosten','oostzuidoosten','zuidoosten','zuidzuidoosten','zuiden','zuidzuidwesten','zuidwesten','westzuidwesten','westen','westnoordwesten','noordwesten','noordnoordwesten'];
+const pIdx=t=>Math.round((((t%360)+360)%360)/22.5)%16;
+const DIR={comp:1,cross:0};
+function updDir(){const r=(S.wdir+180-S.gar)*Math.PI/180;DIR.comp=Math.cos(r);DIR.cross=Math.sin(r);S.wd=DIR.comp>=0?'straat':'tuin'}
+updDir();
+const I=(i,j)=>i+j*NX;
+const nl=(x,n=1)=>(+x).toFixed(n).replace('.',',');
+
+/* local l: 0 = voorgevel (straat), HW = achtergevel (tuin). Wind always blows left to right on screen. */
+const Xw=l=>S.wd==='straat'?HX+l:HX+HW-l;
+const Lx=x=>S.wd==='straat'?x-HX:HX+HW-x;
+function roofL(l){if(l<0||l>HW)return 0;return S.td>0&&l>HW-S.td?Math.min(S.th,S.hh):S.hh}
+function geom(){
+  const cl=Math.min(HW-S.td-.4,Math.max(.4,S.cl)),chTop=S.hh+S.ch;
+  let nb=null;
+  if(S.nb!=='none'){const nw=8,x0=S.nb==='lee'?HX+HW+S.nbd:Math.max(.6,HX-S.nbd-nw);nb={x0,w:nw,h:S.nbh}}
+  const tree=S.tree?{x:HX-5,y:6.5,r:2.6}:null;
+  const setL=S.td>0?HW-S.td:HW;
+  return {cl,chx:Xw(cl),chTop,nb,tree,setL,rearTop:roofL(HW-.01)};
+}
+function isSolid(x,y){
+  if(y<CS)return true;
+  const l=Lx(x);
+  if(l>=0&&l<=HW&&y<roofL(l))return true;
+  if(Math.abs(x-G.chx)<=.3&&y<G.chTop)return true;
+  if(S.td>0&&Math.abs(l-(HW-.1))<=.12&&y<S.th+1)return true;
+  if(G.nb&&x>=G.nb.x0&&x<=G.nb.x0+G.nb.w&&y<G.nb.h)return true;
+  return false;
+}
+function cellsIn(test){const a=[];for(let j=1;j<NY-1;j++)for(let i=1;i<NX-1;i++){const k=I(i,j);if(!solid[k]){const x=(i+.5)*CS;if(test(Lx(x),(j+.5)*CS,x))a.push(k)}}return a}
+const facade=(lf,sg,y0,y1)=>cellsIn((l,y)=>(l-lf)*sg>0&&(l-lf)*sg<.8&&y>y0&&y<y1);
+function srcCells(x,half,top){const a=[],jt=Math.min(NY-2,Math.ceil(top/CS-.5));for(let i=0;i<NX;i++){if(Math.abs((i+.5)*CS-x)<=half&&!solid[I(i,jt)])a.push(I(i,jt))}if(!a.length)a.push(I(Math.round(x/CS-.5),jt));return a}
+function buildMask(){
+  G=geom();
+  for(let j=0;j<NY;j++)for(let i=0;i<NX;i++){
+    const x=(i+.5)*CS,y=(j+.5)*CS,k=I(i,j),s=isSolid(x,y);
+    solid[k]=s?1:0;por[k]=1;
+    if(G.tree&&Math.hypot(x-G.tree.x,y-G.tree.y)<G.tree.r)por[k]=.86;
+    if(s){u[k]=v[k]=d[k]=T[k]=0}
+  }
+  src=srcCells(G.chx,.3,G.chTop);
+  const hh=S.hh,rt=G.rearTop,sl=G.setL;
+  let vc=[],vd={};
+  if(S.vent==='dak'){const l=Math.min(sl-.3,Math.max(.3,G.cl+S.vdx));vc=cellsIn((ll,y)=>Math.abs(ll-l)<.35&&y>roofL(ll)&&y<roofL(ll)+.7);vd={k:'roof',x:Xw(l),y:roofL(l)}}
+  else{const lf=S.vent==='voor'?0:S.vent==='achter'?HW:sl,sg=S.vent==='voor'?-1:1,vh=Math.min(S.vh,roofL(lf-sg*.05)-.2);vc=facade(lf,sg,vh-.4,vh+.4);vd={k:'wall',x:Xw(lf+sg*.12),y:vh}}
+  G.sink=vc;
+  sensors=[{id:'vent',name:'Aanzuig ventilatie',cells:vc,draw:vd,key:true},
+    {id:'voor',name:'Raam voorgevel (boven)',cells:facade(0,-1,hh-2.6,hh-1.2),draw:{k:'win',x:Xw(0),y0:hh-2.6,y1:hh-1.2}}];
+  if(S.td>0){
+    sensors.push({id:'terras',name:'Terras',cells:cellsIn((l,y)=>l>sl&&l<HW-.4&&y>S.th+.2&&y<S.th+2.2),draw:{k:'win',x:Xw(sl),y0:S.th+.2,y1:S.th+2.2}});
+  }
+  sensors.push({id:'achter',name:'Raam achtergevel',cells:facade(HW,1,rt-2.6,rt-1.2),draw:{k:'win',x:Xw(HW),y0:rt-2.6,y1:rt-1.2}});
+  if(G.nb){const fx=S.nb==='lee'?G.nb.x0:G.nb.x0+G.nb.w,sg=S.nb==='lee'?-1:1;
+    sensors.push({id:'buur',name:'Raam huis tegenover',cells:cellsIn((l,y,x)=>(x-fx)*sg>0&&(x-fx)*sg<.9&&y>2.2&&y<3.8),draw:{k:'win',x:fx,y0:2.2,y1:3.8}})}
+  sensors.forEach(s=>{s.a=0});
+  renderMeters();
+}
+function prof(j){return j?S.wind*Math.abs(DIR.comp)*.05*Math.pow(Math.max((j+.5)*CS,.4)/10,.2):0}
+function initFlow(){for(let j=0;j<NY;j++)for(let i=0;i<NX;i++){const k=I(i,j);u[k]=solid[k]?0:prof(j);v[k]=0}}
+function samp(f,x,y){
+  if(x<0)x=0;else if(x>NX-1.001)x=NX-1.001;
+  if(y<0)y=0;else if(y>NY-1.001)y=NY-1.001;
+  const i=x|0,j=y|0,fx=x-i,fy=y-j,k=i+j*NX;
+  return (f[k]*(1-fx)+f[k+1]*fx)*(1-fy)+(f[k+NX]*(1-fx)+f[k+NX+1]*fx)*fy;
+}
+function adv(dst,f){for(let j=1;j<NY-1;j++)for(let i=1;i<NX-1;i++){const k=i+j*NX;dst[k]=solid[k]?0:samp(f,i-u[k],j-v[k])}}
+function bounds(){
+  for(let j=0;j<NY;j++){const k=j*NX,r=k+NX-1;u[k]=prof(j);v[k]=0;u[r]=Math.max(u[r-1],0);v[r]=v[r-1]}
+  for(let i=0;i<NX;i++){const k=i+(NY-1)*NX;u[k]=u[k-NX];v[k]=Math.max(v[k-NX],0)}
+}
+function sbounds(f){
+  for(let j=0;j<NY;j++){const k=j*NX,r=k+NX-1;f[k]=0;f[r]=f[r-1]}
+  for(let i=0;i<NX;i++){const k=i+(NY-1)*NX;f[k]=f[k-NX]}
+}
+function vort(){
+  for(let j=1;j<NY-1;j++)for(let i=1;i<NX-1;i++){const k=i+j*NX;cu[k]=.5*((v[k+1]-v[k-1])-(u[k+NX]-u[k-NX]))}
+  const eps=.05;
+  for(let j=2;j<NY-2;j++)for(let i=2;i<NX-2;i++){const k=i+j*NX;if(solid[k])continue;
+    const gx=.5*(Math.abs(cu[k+1])-Math.abs(cu[k-1])),gy=.5*(Math.abs(cu[k+NX])-Math.abs(cu[k-NX])),l=Math.hypot(gx,gy)+1e-6,c=cu[k];
+    u[k]+=eps*(gy/l)*c;v[k]-=eps*(gx/l)*c}
+}
+function project(){
+  for(let j=1;j<NY-1;j++)for(let i=1;i<NX-1;i++){const k=i+j*NX;dv[k]=solid[k]?0:-.5*(u[k+1]-u[k-1]+v[k+NX]-v[k-NX])}
+  /* intake as air sink, calibrated so the inflow speed 0.5 m from the grille matches a real wall-mounted intake: v = Q/(2*pi*r^2) */
+  if(G.sink&&G.sink.length&&S.q>0){const sk=S.q*6.95e-5/G.sink.length;for(const k of G.sink)dv[k]-=sk}
+  for(let it=0;it<ITER;it++){
+    for(let j=1;j<NY-1;j++)for(let i=1;i<NX-1;i++){const k=i+j*NX;if(solid[k])continue;const pk=p[k];
+      p[k]=((solid[k-1]?pk:p[k-1])+(solid[k+1]?pk:p[k+1])+(solid[k-NX]?pk:p[k-NX])+(solid[k+NX]?pk:p[k+NX])+dv[k])*.25}
+    for(let j=0;j<NY;j++){p[j*NX]=p[j*NX+1];p[j*NX+NX-1]=0}
+    for(let i=0;i<NX;i++)p[i+(NY-1)*NX]=0;
+  }
+  for(let j=1;j<NY-1;j++)for(let i=1;i<NX-1;i++){const k=i+j*NX;if(solid[k]){u[k]=v[k]=0;continue}const pk=p[k];
+    u[k]-=.5*((solid[k+1]?pk:p[k+1])-(solid[k-1]?pk:p[k-1]));
+    v[k]-=.5*((solid[k+NX]?pk:p[k+NX])-(solid[k-NX]?pk:p[k-NX]))}
+}
+function step(){
+  const f=FUEL[S.fuel]||FUEL.haard,U=S.wind*Math.abs(DIR.comp)*.05;
+  for(let k=0;k<N;k++){if(solid[k])continue;v[k]+=.0035*T[k];if(por[k]<1){u[k]*=por[k];v[k]*=por[k]}}
+  if(S.inv)for(let k=JI*NX;k<N;k++)v[k]*=.94;
+  vort();
+  for(const k of src)v[k]=f.v;
+  adv(u2,u);adv(v2,v);[u,u2]=[u2,u];[v,v2]=[v2,v];bounds();
+  for(let j=1;j<NY-1;j++)v[2+j*NX]+=(Math.random()-.5)*U*.02;
+  project();bounds();
+  adv(d2,d);[d,d2]=[d2,d];adv(T2,T);[T,T2]=[T2,T];
+  sbounds(d);sbounds(T);
+  for(const k of src){d[k]=1;T[k]=f.t}
+  for(let k=0;k<N;k++){d[k]*=.9994;T[k]*=.986}
+  if(S.inv)for(let k=JI*NX;k<N;k++)T[k]*=.8;
+}
+
+/* tracers */
+const TRN=520,tx=new Float32Array(TRN),ty=new Float32Array(TRN),ta=new Int16Array(TRN);
+function spawn(n){let x,y,g=0;do{x=1+Math.random()*(NX-3);y=1+Math.random()*(NY-3)}while(solid[I(x|0,y|0)]&&++g<20);tx[n]=x;ty[n]=y;ta[n]=60+Math.random()*180|0}
+for(let n=0;n<TRN;n++)spawn(n);
+function moveTracers(steps){
+  for(let n=0;n<TRN;n++){const vx=samp(u,tx[n],ty[n]),vy=samp(v,tx[n],ty[n]);tx[n]+=vx*steps;ty[n]+=vy*steps;
+    if(--ta[n]<0||tx[n]<0||tx[n]>NX-2||ty[n]<1||ty[n]>NY-2||solid[I(tx[n]|0,ty[n]|0)])spawn(n)}
+}
+
+/* drawing */
+const fig=document.getElementById('fig'),cv=document.getElementById('cv'),ctx=cv.getContext('2d');
+const off=document.createElement('canvas');off.width=NX;off.height=NY;const octx=off.getContext('2d'),img=octx.createImageData(NX,NY);
+let cw=0,ch=0;
+const ro=new ResizeObserver(()=>{const dpr=Math.min(2,devicePixelRatio||1);cw=fig.clientWidth;ch=fig.clientHeight;cv.width=cw*dpr|0;cv.height=ch*dpr|0;ctx.setTransform(dpr,0,0,dpr,0,0)});
+ro.observe(fig);
+const mq=matchMedia('(prefers-color-scheme: dark)');
+const dark=()=>{const t=document.documentElement.dataset.theme;return t?t==='dark':mq.matches};
+const X=x=>x/W_M*cw,Y=y=>ch-y/H_M*ch;
+const tot=s=>s.a;
+function level(c){return c<1?0:c<5?1:c<15?2:3}
+function glass(s){const t=Math.min(1,(s?(est(s)?Math.max(tot(s),10):tot(s)):0)/15);return `rgb(${143+t*81|0},${195-t*124|0},${220-t*173|0})`}
+function sn(id){return sensors.find(s=>s.id===id)}
+function label(txt,x,y,col){ctx.font=`600 ${cw>800?13:12}px Barlow,sans-serif`;ctx.textAlign='center';ctx.fillStyle=col;ctx.fillText(txt,x,y)}
+function pipe(x,top,base,w,body,cap){
+  ctx.fillStyle=body;ctx.fillRect(X(x-w/2),Y(top),X(w),Y(base)-Y(top));
+  ctx.fillStyle=cap;ctx.fillRect(X(x-w/2-.1),Y(top+.18),X(w+.2),Math.max(3,Y(top)-Y(top+.18)));
+}
+function draw(){
+  if(!cw)return;
+  const dk=dark(),g=ctx.createLinearGradient(0,0,0,ch),ink=dk?'#e8eef3':'#17212b';
+  g.addColorStop(0,dk?'#0d1828':'#8ec8e6');g.addColorStop(1,dk?'#253a52':'#e3f2f8');
+  ctx.fillStyle=g;ctx.fillRect(0,0,cw,ch);
+  const D=img.data,A=dk?[214,210,204]:[66,62,60];
+  for(let row=0;row<NY;row++){const j=NY-1-row;for(let i=0;i<NX;i++){const k=i+j*NX,o=(i+row*NX)*4,s=d[k];
+    D[o]=A[0];D[o+1]=A[1];D[o+2]=A[2];D[o+3]=Math.min(1,s*1.9)*238}}
+  octx.putImageData(img,0,0);ctx.imageSmoothingEnabled=true;ctx.drawImage(off,0,0,cw,ch);
+  if(showFlow){
+    ctx.beginPath();const sx=cw/NX,sy=ch/NY;
+    for(let n=0;n<TRN;n++){const vx=samp(u,tx[n],ty[n]),vy=samp(v,tx[n],ty[n]),px=(tx[n]+.5)*sx,py=ch-(ty[n]+.5)*sy;ctx.moveTo(px,py);ctx.lineTo(px-vx*sx*10,py+vy*sy*10)}
+    ctx.strokeStyle=dk?'rgba(255,255,255,.28)':'rgba(255,255,255,.75)';ctx.lineWidth=1.2;ctx.lineCap='round';ctx.stroke();
+  }
+  if(G.tree){const t=G.tree;ctx.fillStyle=dk?'#4a3a2c':'#6b4f37';ctx.fillRect(X(t.x-.18),Y(t.y-t.r+.6),X(.36),Y(0)-Y(t.y-t.r+.6));
+    ctx.beginPath();ctx.arc(X(t.x),Y(t.y),X(t.r),0,7);ctx.fillStyle=dk?'rgba(52,96,60,.8)':'rgba(70,128,72,.78)';ctx.fill()}
+  if(G.nb){const n=G.nb;ctx.fillStyle=dk?'#5b6168':'#cfc8bf';ctx.fillRect(X(n.x0),Y(n.h),X(n.w),Y(0)-Y(n.h));
+    ctx.fillStyle='#55504c';ctx.fillRect(X(n.x0-.1),Y(n.h)-3,X(n.w+.2),4)}
+  // house profile
+  const sl=G.setL,pts=[[0,0],[0,S.hh],[sl,S.hh],[sl,G.rearTop],[HW,G.rearTop],[HW,0]];
+  ctx.beginPath();pts.forEach(([l,y],q)=>q?ctx.lineTo(X(Xw(l)),Y(y)):ctx.moveTo(X(Xw(l)),Y(y)));ctx.closePath();
+  ctx.fillStyle=dk?'#7a3f33':'#9b4a38';ctx.fill();
+  ctx.strokeStyle='#4b4e52';ctx.lineWidth=Math.max(3,X(.2));ctx.beginPath();
+  ctx.moveTo(X(Xw(-.1)),Y(S.hh));ctx.lineTo(X(Xw(sl+.05)),Y(S.hh));
+  if(S.td>0){ctx.moveTo(X(Xw(sl)),Y(S.th));ctx.lineTo(X(Xw(HW+.1)),Y(S.th))}ctx.stroke();
+  if(S.td>0){ctx.fillStyle='rgba(200,230,245,.55)';ctx.fillRect(X(Xw(HW-.1))-2,Y(S.th+1),4,Y(S.th)-Y(S.th+1));
+    if(cw>520)label('terras',X(Xw(HW-S.td/2)),Y(S.th-1),'rgba(255,255,255,.85)')}
+  if(cw>460){label('Jouw huis',X(Xw(HW/2)),Y(1.6),'rgba(255,255,255,.9)');
+    label('straat',X(Xw(-2.2)),Y(.6),ink);label('tuin',X(Xw(HW+2.2)),Y(.6),ink)}
+  // windows and sensors
+  for(const s of sensors){const dr=s.draw;if(!dr||dr.k!=='win')continue;ctx.fillStyle=glass(s);ctx.fillRect(X(dr.x)-Math.max(2,X(.2)),Y(dr.y1),Math.max(4,X(.4)),Y(dr.y0)-Y(dr.y1))}
+  const ter=sn('terras');if(ter){const t=Math.min(1,tot(ter)/15);ctx.fillStyle=`rgba(${143+t*81|0},${195-t*124|0},${220-t*173|0},.9)`;
+    const xa=X(Xw(sl+.6)),xb=X(Xw(HW-.6));ctx.fillRect(Math.min(xa,xb),Y(S.th+.12),Math.abs(xb-xa),Math.max(3,Y(S.th)-Y(S.th+.12)))}
+  // pipes
+  pipe(G.chx,G.chTop,S.hh-.3,.5,'#24272b','#111');if(cw>520)label('pijp',X(G.chx),Y(G.chTop+.3)-4,ink);
+  drawVent(ink);
+  ctx.fillStyle=dk?'#2d4a30':'#6aa35c';ctx.fillRect(0,Y(CS),cw,ch-Y(CS)+1);
+  ctx.strokeStyle=ink;ctx.fillStyle=ink;ctx.lineWidth=2;ctx.beginPath();
+  ctx.moveTo(X(41.5),Y(20.6));ctx.lineTo(X(46.5),Y(20.6));ctx.moveTo(X(41.5),Y(20.9));ctx.lineTo(X(41.5),Y(20.3));ctx.moveTo(X(46.5),Y(20.9));ctx.lineTo(X(46.5),Y(20.3));ctx.stroke();
+  ctx.font='600 12px Barlow,sans-serif';ctx.textAlign='center';ctx.fillText('5 m',X(44),Y(20.6)+15);
+}
+function drawVent(ink){
+  const s=sn('vent');if(!s||!s.cells.length)return;const dr=s.draw,L=Math.max(6,X(.5)),Hh=Math.max(6,X(.5));
+  const px=X(dr.x),py=dr.k==='roof'?Y(dr.y+.25):Y(dr.y);
+  ctx.fillStyle='#1f2327';ctx.fillRect(px-L/2,py-Hh/2,L,Hh);ctx.fillStyle=glass(s);ctx.fillRect(px-L/2+1.5,py-Hh/2+1.5,L-3,Hh-3);
+  ctx.strokeStyle='#1f2327';ctx.lineWidth=1;ctx.beginPath();for(let q=1;q<4;q++){const yy=py-Hh/2+q*Hh/4;ctx.moveTo(px-L/2,yy);ctx.lineTo(px+L/2,yy)}ctx.stroke();
+  if(cw>460){const sg=dr.x>X(HX+HW/2)/cw*W_M?1:-1;ctx.font=`600 ${cw>800?13:12}px Barlow,sans-serif`;ctx.textAlign=sg>0?'left':'right';ctx.fillStyle=ink;ctx.fillText('aanzuig',px+sg*(L/2+5),py+4)}
+}
+
+/* meters and info */
+const metersEl=document.getElementById('meters'),LV=['schoon','een beetje rook','duidelijk rook','veel rook'],LC=['#7fb6cf','#e9b44c','#e07b39','#c4462b'];
+function renderMeters(){metersEl.innerHTML=sensors.map(s=>`<div class="m${s.cells.length?'':' off'}${s.key?' key':''}" id="m-${s.id}"><b>${s.name}</b><div class="track"><div class="fill fa"></div></div><small>${s.cells.length?'meten…':'niet in beeld'}</small></div>`).join('')}
+function sample(){for(const s of sensors){if(!s.cells.length)continue;let a=0;for(const k of s.cells)a+=d[k];const n=s.cells.length,fa=s.id==='vent'?TOP.la:1;s.a=s.a*.96+a/n*4*fa}}
+/* when the wind runs mostly along the row towards the intake, the section cannot show it: follow the top view instead */
+const est=s=>s.id==='vent'&&TOP.hit&&Math.abs(DIR.cross)>.6&&S.wind>0;
+function lvl(s){const t=tot(s);return est(s)?Math.max(level(t),2):level(t)}
+function updateMeters(){{const s=sn('vent'),vb=document.getElementById('vb');if(s&&s.cells.length){const L=lvl(s);vb.style.borderLeftColor=LC[L];vb.textContent=`Aanzuig ventilatie: ${LV[L]}${est(s)?' (geschat)':''}`}else vb.textContent='Aanzuig ventilatie: niet in beeld'}
+  for(const s of sensors){if(!s.cells.length)continue;const el=document.getElementById('m-'+s.id);if(!el)continue;const L=lvl(s),t=est(s)?Math.max(tot(s),10):tot(s),f=el.querySelector('.fa');
+  f.style.width=Math.max(2,Math.min(100,t/20*100))+'%';f.style.background=LC[L];
+  el.querySelector('small').innerHTML=`<b style="display:inline;font-size:13px">${LV[L]}${est(s)?' (geschat)':''}</b>`}}
+function bft(w){const t=[.3,1.6,3.4,5.5,8,10.8,13.9];let b=0;while(b<t.length&&w>=t[b])b++;return b}
+function info(){
+  const el=document.getElementById('info'),h=`Jouw pijp ${nl(S.ch)} m boven het dak`;let t=[];
+  t.push(S.ch<2?'Boven een plat dak ligt een laag wervelende lucht. Een lage uitmonding blaast de rook daarin.':'Je pijp steekt ruim boven het dak uit; bij harde wind kan de pluim toch nog omlaag buigen.');
+  if(S.vent==='opbouw'&&S.td>0&&Math.abs(DIR.comp)>.3){
+    t.push(S.wd==='straat'?'Bij wind vanaf de straat zit je aanzuig in de luwte van de bovenverdieping. Boven het terras draait de lucht rond en kan rook van het dak naar beneden komen.':'Bij wind vanuit de tuin staat je aanzuig in de wind. De rook waait dan meestal van het huis af, richting de straat.')}
+  drawTop();
+  if(S.wind>0){const pa=Math.round(Math.abs(DIR.cross)*100),pc=Math.round(Math.abs(DIR.comp)*100);
+    let w=`Wind uit het ${PL[pIdx(S.wdir)]}: ${pa}% waait langs de rij huizen, ${pc}% dwars door de doorsnede (vanaf de ${S.wd}).`;
+    if(S.vent==='opbouw'&&S.td>0)w+=TOP.hit?' In het bovenaanzicht waait de rookpluim over je aanzuig heen: een riskante windrichting.':TOP.along<0?' In het bovenaanzicht waait de pluim van je aanzuig af.':' In het bovenaanzicht waait de pluim langs je aanzuig heen.';
+    if(pa>25)w+=DIR.cross<0?' De wind valt op je vrije zijgevel (je bent het laatste huis) en neemt de rook mee langs de rij, weg van je aanzuig.':' De wind komt langs de rij van de buren en neemt je rook mee richting je aanzuig op de hoek. Aan het eind van de rij buigt de lucht om de hoek, dus daar kan rook blijven hangen.';
+    if(pa>60)w+=TOP.hit?' De doorsnede laat deze zijwaartse aanvoer niet zien. De meter van je aanzuig volgt dan het bovenaanzicht (geschat); de andere meters geven te weinig rook aan.':' De meter van je aanzuig houdt rekening met deze zijwaartse drift; de andere meters niet.';
+    t.unshift(w)}
+  el.innerHTML=`<strong>${h}</strong><p>${t.join('</p><p>')}</p>`;
+}
+
+/* top view: local x = toward side facing gar+90 (where the intake is), local y = toward garden */
+const TOP={hit:false,along:0,la:1,lb:1};
+const dirv=t=>{const q=t*Math.PI/180;return [Math.sin(q),-Math.cos(q)]};
+function drawTop(){
+  const a=S.gar,ex=dirv(a+90),ey=dirv(a),P=(x,y)=>[x*ex[0]+y*ey[0],x*ex[1]+y*ey[1]];
+  const pts=q=>q.map(c=>P(c[0],c[1]).map(n=>n.toFixed(2)).join(',')).join(' ');
+  const rect=(x0,y0,x1,y1,fill,extra='')=>`<polygon points="${pts([[x0,y0],[x1,y0],[x1,y1],[x0,y1]])}" fill="${fill}" ${extra}/>`;
+  let o='<defs><marker id="ah" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="4" markerHeight="4" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#1d6fa5"/></marker></defs>';
+  o+=rect(-21,-5,3,5,'#bdb5ac');
+  for(let x=-15;x<=-3;x+=6)o+=`<line x1="${P(x,-5)[0]}" y1="${P(x,-5)[1]}" x2="${P(x,5)[0]}" y2="${P(x,5)[1]}" stroke="#8d857d" stroke-width=".25"/>`;
+  o+=rect(-3,-5,3,5,'#9b4a38');
+  if(S.td>0)o+=rect(-3,5-S.td,3,5,'#d8c3a0');
+  const my=P(-2.4,S.cl-5),vi=P(2,5-S.td);
+  const g=S.wdir+180,wv=dirv(g),L=26,sp=16*Math.PI/180;
+  if(S.wind>0){
+    const rot=(v,t)=>[v[0]*Math.cos(t)-v[1]*Math.sin(t),v[0]*Math.sin(t)+v[1]*Math.cos(t)],w1=rot(wv,sp),w2=rot(wv,-sp);
+    for(const [src,col] of [[my,'60,56,54']])
+      o+=`<polygon points="${src[0]},${src[1]} ${src[0]+w1[0]*L},${src[1]+w1[1]*L} ${src[0]+w2[0]*L},${src[1]+w2[1]*L}" fill="rgba(${col},.28)"/>`;
+    o+=`<line x1="${-wv[0]*20}" y1="${-wv[1]*20}" x2="${-wv[0]*11}" y2="${-wv[1]*11}" stroke="#1d6fa5" stroke-width="1" marker-end="url(#ah)"/>`;
+    const rx=vi[0]-my[0],ry=vi[1]-my[1];TOP.along=rx*wv[0]+ry*wv[1];const perp=Math.abs(rx*wv[1]-ry*wv[0]);TOP.hit=TOP.along>0&&perp<TOP.along*Math.tan(sp)+.8;
+    /* sideways share of the plume that reaches the intake: Gaussian spread around the plume axis, wider with distance and in light wind */
+    const lat=src=>{const qx=vi[0]-src[0],qy=vi[1]-src[1],al=qx*wv[0]+qy*wv[1],pp=Math.abs(qx*wv[1]-qy*wv[0]);if(al<=0)return .1;const sg=1+.3*al+Math.max(0,2-S.wind)*1.5;return Math.max(.1,Math.exp(-pp*pp/(2*sg*sg)))};
+    const ok=S.vent==='opbouw'&&S.td>0;TOP.la=ok?lat(my):1;
+  }else{TOP.hit=false;TOP.along=0;TOP.la=1}
+  o+=`<circle cx="${my[0]}" cy="${my[1]}" r=".75" fill="#111"/>`;
+  if(S.vent==='opbouw'&&S.td>0)o+=`<rect x="${vi[0]-.8}" y="${vi[1]-.8}" width="1.6" height="1.6" fill="${TOP.hit?'#e0472f':'#8fc3dc'}" stroke="#1f2327" stroke-width=".3"/>`;
+  const tx=(t,x,y,anchor='middle')=>`<text x="${x.toFixed(2)}" y="${y.toFixed(2)}" font-size="2.5" text-anchor="${anchor}" fill="currentColor" font-family="Barlow,sans-serif">${t}</text>`;
+  const ps=P(0,-8.5),pt=P(0,8.5),pb=P(-12,0),pg=P(7.5,-2.5);o+=tx('straat',ps[0],ps[1]+.9)+tx('tuin',pt[0],pt[1]+.9)+tx('buren',pb[0],pb[1]+.9)+tx('eindgevel',pg[0],pg[1]+.9);
+  if(S.vent==='opbouw'&&S.td>0){const pl=P(7,4);o+=`<line x1="${vi[0]}" y1="${vi[1]}" x2="${pl[0]}" y2="${pl[1]}" stroke="currentColor" stroke-width=".2"/>`+tx('aanzuig',pl[0],pl[1]+2.6)}
+  o+=`<path d="M-19 -15L-18 -19L-17 -15z" fill="currentColor"/>`+tx('N',-18,-12.6);
+  const sv=document.getElementById('top');sv.style.color=getComputedStyle(document.body).color;sv.innerHTML=o;
+}
+
+/* controls */
+const m1=x=>`${nl(x)} m`;
+const fmt={q:x=>x?`${x} m³/h`:'uit',wind:x=>`${nl(x)} m/s · Bft ${bft(x)}`,hh:m1,td:x=>x?m1(x):'geen',th:m1,cl:m1,ch:m1,vh:m1,nbd:m1,nbh:m1,
+  vdx:x=>x==0?'naast je pijp':`${nl(Math.abs(x))} m richting ${x>0?'tuin':'straat'}`};
+const KEYS=Object.keys(DEF),FLOWRESET=['wdir','gar'],NOGEO=['wind','inv','fuel','q','live'];
+function syncUI(){
+  for(const k of KEYS){const el=document.getElementById(k);if(!el)continue;if(el.type==='checkbox')el.checked=!!S[k];else el.value=S[k];const o=document.getElementById('o-'+k);if(o)o.textContent=fmt[k](S[k])}
+  const dim=(sel,on)=>document.querySelectorAll(sel).forEach(x=>x.classList.toggle('dim',on));
+  dim('.nbx',S.nb==='none');dim('.tdx',S.td==0);dim('.vdak',S.vent!=='dak');dim('.vgev',S.vent==='dak');
+  const ue=S.wind*Math.abs(DIR.comp);
+  document.getElementById('windlbl').textContent=S.wind>0?`Wind uit het ${PL[pIdx(S.wdir)]}, ${nl(S.wind,S.wind%1?1:0)} m/s`:'Windstil';
+}
+function save(){try{localStorage.setItem('rook-sim8',JSON.stringify(S))}catch(err){}}
+function resetFlow(){initFlow();d.fill(0);T.fill(0);p.fill(0)}
+for(const id of ['wdir','gar']){const el=document.getElementById(id);el.innerHTML=PN.map((n,q)=>`<option value="${q*22.5}">${n} (${PL[q]})</option>`).join('')}
+for(const k of KEYS){const el=document.getElementById(k);if(!el)continue;el.addEventListener('input',()=>{S[k]=el.type==='checkbox'?el.checked:(el.type==='range'||k==='wdir'||k==='gar')?+el.value:el.value;if(k==='wind'||k==='wdir')S.live=false;if(k==='live'&&S.live)fetchWind();updDir();syncUI();if(!NOGEO.includes(k))buildMask();if(FLOWRESET.includes(k))resetFlow();info();save()})}
+document.querySelectorAll('[data-p]').forEach(b=>b.addEventListener('click',()=>{const pr=PRESETS[b.dataset.p]();Object.assign(S,pr);if(b.dataset.p==='mijn'){running=true;playB.textContent='Pauze';showFlow=true;flowB.textContent='Luchtstroming verbergen';fetchWind()}else S.live=false;updDir();syncUI();buildMask();resetFlow();info();save()}));
+const playB=document.getElementById('play');playB.addEventListener('click',()=>{running=!running;playB.textContent=running?'Pauze':'Doorgaan'});
+const setD=document.getElementById('set');
+['openset','openset2'].forEach(id=>document.getElementById(id).addEventListener('click',()=>setD.showModal()));
+document.getElementById('closeset').addEventListener('click',()=>setD.close());
+setD.addEventListener('click',ev=>{if(ev.target===setD){const r=setD.getBoundingClientRect();if(ev.clientX<r.left||ev.clientX>r.right||ev.clientY<r.top||ev.clientY>r.bottom)setD.close()}});
+document.getElementById('clear').addEventListener('click',()=>{d.fill(0);T.fill(0);sensors.forEach(s=>{s.a=0})});
+const flowB=document.getElementById('flow');flowB.addEventListener('click',()=>{showFlow=!showFlow;flowB.textContent=showFlow?'Luchtstroming verbergen':'Luchtstroming tonen'});
+
+/* live wind from Buienradar (works where the page may reach other sites, e.g. the file opened locally) */
+const liveEl=document.getElementById('livest'),SRC='Weergegevens: <a href="https://www.buienradar.nl">Buienradar.nl</a>';
+async function fetchWind(){
+  if(!S.live)return;
+  try{
+    const ctl=new AbortController(),to=setTimeout(()=>ctl.abort(),8000);
+    const r=await fetch('https://data.buienradar.nl/2.0/feed/json',{signal:ctl.signal});clearTimeout(to);
+    const j=await r.json(),list=j.actual.stationmeasurements,st=list.find(x=>x.stationid===6344)||list.find(x=>x.stationid===6330);
+    const ws=Number(st.windspeed),wd=Number(st.winddirectiondegrees);
+    if(!isFinite(ws)||!isFinite(wd))throw new Error('geen winddata');
+    if(!S.live)return;
+    const oldWd=S.wd;S.wind=Math.max(0,Math.min(12,Math.round(ws*10)/10));S.wdir=(Math.round(wd/22.5)%16)*22.5;updDir();syncUI();buildMask();if(S.wd!==oldWd)resetFlow();info();
+    const tm=String(st.timestamp||'').slice(11,16);
+    liveEl.innerHTML=`Gemeten ${tm?esc(tm)+' ':''}in Rotterdam: ${esc(PN[pIdx(S.wdir)])}, ${nl(S.wind)} m/s. Ververst elke 10 minuten. ${SRC}`;
+  }catch(err){
+    liveEl.innerHTML=`Automatisch ophalen lukt hier niet: deze weergave blokkeert verbindingen met andere websites. Open het bestand index.html op je computer, dan werkt het wel. Vul de wind anders zelf in. ${SRC}`;
+  }
+}
+const esc=t=>String(t).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const liveTimer=setInterval(fetchWind,10*60*1000);
+
+/* Stookwijzer advice from RIVM (WMS GetFeatureInfo, layer stookwijzer_v2), point in the user's PC4 area in RD coordinates */
+const stookEl=document.getElementById('stook'),SW_SRC='Bron: RIVM / <a href="https://www.stookwijzer.nu">Stookwijzer.nu</a>';
+const SW_CODE=[['code geel','#e9b44c'],['code oranje','#e8833a'],['code rood (stookalert)','#e0472f']];
+async function fetchStook(){
+  const x=87000,y=446000;
+  const url='https://data.rivm.nl/geo/alo/wms?service=WMS&VERSION=1.3.0&REQUEST=GetFeatureInfo&FORMAT=image/png&TRANSPARENT=true&QUERY_LAYERS=stookwijzer_v2&LAYERS=stookwijzer_v2&servicekey=82b124ad-834d-4c10-8bd0-ee730d5c1cc8&STYLES=&BUFFER=1&EXCEPTIONS=INIMAGE&info_format=application/json&feature_count=1&I=139&J=222&WIDTH=256&HEIGHT=256&CRS=EPSG:28992&BBOX='+[x,y,x+10,y+10].join('%2C');
+  try{
+    const ctl=new AbortController(),to=setTimeout(()=>ctl.abort(),8000);
+    const r=await fetch(url,{signal:ctl.signal});clearTimeout(to);
+    const pr=(await r.json()).features[0].properties,c=Number(pr.advies_0);
+    if(!SW_CODE[c])throw new Error('geen advies');
+    const nxt=[6,12,18].map(h=>{const k=Number(pr['advies_'+h]);return SW_CODE[k]?SW_CODE[k][0].replace(' (stookalert)','').replace('code ',''):'?'}).join(', ');
+    const tm=String(pr.model_runtime||'').slice(11,16);
+    stookEl.style.borderLeftColor=SW_CODE[c][1];
+    stookEl.innerHTML=`<b>Stookwijzer voor je wijk: ${SW_CODE[c][0]}.</b> Over 6, 12 en 18 uur: ${esc(nxt)}. Luchtkwaliteit ${esc(pr.lki)}. <small>${tm?'Berekend '+esc(tm)+'. ':''}${SW_SRC}</small>`;
+  }catch(err){
+    stookEl.style.borderLeftColor='';
+    stookEl.innerHTML=`<b>Stookwijzer:</b> ophalen lukt hier niet, deze weergave blokkeert verbindingen met andere websites. Open index.html op je computer, of kijk op <a href="https://www.stookwijzer.nu">stookwijzer.nu</a>.`;
+  }
+}
+const stookTimer=setInterval(fetchStook,10*60*1000);
+
+syncUI();buildMask();initFlow();info();fetchWind();fetchStook();
+let frame=0,acc=0,last=0,sc=0;
+/* time-based: always ~240 solver steps per second, whatever the screen refresh rate (60 Hz or 120 Hz) */
+const SPS=240,MAXF=8;
+function loop(now){
+  const dt=last?Math.min(.1,(now-last)/1000):0;last=now;
+  if(running){acc=Math.min(acc+dt*SPS,MAXF);const n=Math.floor(acc);acc-=n;
+    for(let i=0;i<n;i++){step();if(++sc%2===0)sample()}
+    if(n)moveTracers(n)}
+  draw();
+  if(++frame%15===0)updateMeters();
+  requestAnimationFrame(loop);
+}
+requestAnimationFrame(loop);
+}
+</script>
+</body>
+</html>
