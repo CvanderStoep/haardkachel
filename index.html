@@ -587,14 +587,14 @@ async function fetchStook(){
 const stookTimer=setInterval(fetchStook,10*60*1000);
 
 syncUI();buildMask();initFlow();info();fetchWind();fetchStook();
-let frame=0,acc=0,last=0,sc=0,stepMs=0,drawMs=0,fps=0,slowDraw=0,simT=0,realT=0;
+let frame=0,acc=0,last=0,sc=0,stepMs=0,drawMs=0,fps=0,diagT=0,slowDraw=0,simT=0,realT=0;
 /* time-based: always 240 base steps of simulated time per second, whatever the screen refresh rate (60 Hz or 120 Hz)
    and however few frames per second the device manages. Slow devices take fewer, bigger steps (H > 1)
    so the smoke still moves at real speed. MAXT caps the simulated time per frame (after a pause or tab switch). */
 const SPS=240,MAXT=.25,BUDGET=500;
 function loop(now){
-  const dt=last?Math.min(MAXT,(now-last)/1000):0;last=now;
-  if(dt)fps=fps?fps*.95+.05/dt:1/dt;
+  const raw=last?(now-last)/1000:0,dt=Math.min(MAXT,raw);last=now;
+  /* real time uses the uncapped frame time, so the diagnostics stay honest on very slow devices */
   if(running){acc=Math.min(acc+dt*SPS/H,MAXT*SPS/H);const n=Math.floor(acc);acc-=n;
     if(n){const h=H,t0=performance.now();
       for(let i=0;i<n;i++){step(h);sc+=h;while(sc>=2){sc-=2;sample()}}
@@ -602,11 +602,11 @@ function loop(now){
       /* keep the solver under BUDGET ms of work per second of real time */
       const ht=Math.min(HMAX,Math.max(1,stepMs*SPS/BUDGET));H+=(ht-H)*.05;if(H<1.02)H=1;
       moveTracers(n*h);simT+=n*h}
-    realT+=dt*SPS}
+    realT+=raw*SPS}
   const t1=performance.now();draw();const dm=performance.now()-t1;drawMs=drawMs?drawMs*.9+dm*.1:dm;
   /* drawing takes too long: use fewer canvas pixels (down to 1 per CSS pixel, then 0.75) */
   if(drawMs>14&&RS>.75){if(++slowDraw>60){RS=RS>1?1:.75;resize();slowDraw=0;drawMs=0}}else slowDraw=0;
-  if(++frame%15===0){updateMeters();if(diag){showDiag();simT*=.5;realT*=.5}}
+  if(++frame%15===0){updateMeters();if(diag){const t=performance.now();if(diagT)fps=15000/(t-diagT);diagT=t;showDiag();simT*=.5;realT*=.5}}
   requestAnimationFrame(loop);
 }
 requestAnimationFrame(loop);
