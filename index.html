@@ -392,7 +392,10 @@ function moveTracers(steps){
 const fig=document.getElementById('fig'),cv=document.getElementById('cv'),ctx=cv.getContext('2d');
 const off=document.createElement('canvas');off.width=NX;off.height=NY;const octx=off.getContext('2d'),img=octx.createImageData(NX,NY);
 let cw=0,ch=0;
-const ro=new ResizeObserver(()=>{const dpr=Math.min(2,devicePixelRatio||1);cw=fig.clientWidth;ch=fig.clientHeight;cv.width=cw*dpr|0;cv.height=ch*dpr|0;ctx.setTransform(dpr,0,0,dpr,0,0)});
+/* RS = canvas pixels per CSS pixel. Lowered automatically when drawing is slow (e.g. a browser without graphics acceleration). */
+let RS=Math.min(2,devicePixelRatio||1);
+function resize(){cw=fig.clientWidth;ch=fig.clientHeight;cv.width=Math.max(1,cw*RS|0);cv.height=Math.max(1,ch*RS|0);ctx.setTransform(RS,0,0,RS,0,0)}
+const ro=new ResizeObserver(resize);
 ro.observe(fig);
 const mq=matchMedia('(prefers-color-scheme: dark)');
 const dark=()=>{const t=document.documentElement.dataset.theme;return t?t==='dark':mq.matches};
@@ -584,24 +587,52 @@ async function fetchStook(){
 const stookTimer=setInterval(fetchStook,10*60*1000);
 
 syncUI();buildMask();initFlow();info();fetchWind();fetchStook();
-let frame=0,acc=0,last=0,sc=0,stepMs=0;
-/* time-based: always 240 base steps of simulated time per second, whatever the screen refresh rate (60 Hz or 120 Hz).
-   Slow devices take fewer, bigger steps (H > 1) so the smoke still moves at real speed. */
-const SPS=240,MAXF=8,BUDGET=500;
+let frame=0,acc=0,last=0,sc=0,stepMs=0,drawMs=0,fps=0,slowDraw=0,simT=0,realT=0;
+/* time-based: always 240 base steps of simulated time per second, whatever the screen refresh rate (60 Hz or 120 Hz)
+   and however few frames per second the device manages. Slow devices take fewer, bigger steps (H > 1)
+   so the smoke still moves at real speed. MAXT caps the simulated time per frame (after a pause or tab switch). */
+const SPS=240,MAXT=.25,BUDGET=500;
 function loop(now){
-  const dt=last?Math.min(.1,(now-last)/1000):0;last=now;
-  if(running){acc=Math.min(acc+dt*SPS/H,MAXF);const n=Math.floor(acc);acc-=n;
+  const dt=last?Math.min(MAXT,(now-last)/1000):0;last=now;
+  if(dt)fps=fps?fps*.95+.05/dt:1/dt;
+  if(running){acc=Math.min(acc+dt*SPS/H,MAXT*SPS/H);const n=Math.floor(acc);acc-=n;
     if(n){const h=H,t0=performance.now();
       for(let i=0;i<n;i++){step(h);sc+=h;while(sc>=2){sc-=2;sample()}}
       const ms=(performance.now()-t0)/n;stepMs=stepMs?stepMs*.9+ms*.1:ms;
       /* keep the solver under BUDGET ms of work per second of real time */
       const ht=Math.min(HMAX,Math.max(1,stepMs*SPS/BUDGET));H+=(ht-H)*.05;if(H<1.02)H=1;
-      moveTracers(n*h)}}
-  draw();
-  if(++frame%15===0)updateMeters();
+      moveTracers(n*h);simT+=n*h}
+    realT+=dt*SPS}
+  const t1=performance.now();draw();const dm=performance.now()-t1;drawMs=drawMs?drawMs*.9+dm*.1:dm;
+  /* drawing takes too long: use fewer canvas pixels (down to 1 per CSS pixel, then 0.75) */
+  if(drawMs>14&&RS>.75){if(++slowDraw>60){RS=RS>1?1:.75;resize();slowDraw=0;drawMs=0}}else slowDraw=0;
+  if(++frame%15===0){updateMeters();if(diag){showDiag();simT*=.5;realT*=.5}}
   requestAnimationFrame(loop);
 }
 requestAnimationFrame(loop);
+
+/* diagnostics: add ?diag to the address to see how fast this device runs the simulation (nothing is sent anywhere) */
+const diag=new URLSearchParams(location.search).has('diag')?document.createElement('pre'):null;
+let gpu='onbekend';
+if(diag){
+  diag.style.cssText='position:fixed;left:8px;bottom:8px;z-index:99;margin:0;padding:8px 10px;font:12px/1.4 ui-monospace,Consolas,monospace;background:rgba(0,0,0,.8);color:#fff;border-radius:6px;pointer-events:none;white-space:pre';
+  document.body.appendChild(diag);
+  try{const gl=document.createElement('canvas').getContext('webgl');const e=gl&&gl.getExtension('WEBGL_debug_renderer_info');gpu=gl?(e?gl.getParameter(e.UNMASKED_RENDERER_WEBGL):gl.getParameter(gl.RENDERER)):'geen WebGL'}catch(err){gpu='geen WebGL'}
+}
+function showDiag(){
+  diag.textContent=[
+    `snelheid       ${realT?Math.round(simT/realT*100):0}% van echt`,
+    `beelden/s      ${fps.toFixed(0)}`,
+    `rekenen/stap   ${stepMs.toFixed(2)} ms`,
+    `tekenen/beeld  ${drawMs.toFixed(1)} ms`,
+    `stapgrootte    ${H.toFixed(2)}`,
+    `beeldpixels    ${RS} per px (${cv.width}x${cv.height})`,
+    `schermschaal   ${devicePixelRatio}`,
+    `processors     ${navigator.hardwareConcurrency||'?'}`,
+    `grafisch       ${gpu}`,
+    `browser        ${(navigator.userAgent.match(/(Edg|Chrome|Firefox|Version)\/[\d.]+/g)||['?']).pop()}`
+  ].join('\n');
+}
 }
 </script>
 </body>
